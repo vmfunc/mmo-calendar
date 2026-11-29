@@ -67,4 +67,88 @@ class ScheduleTests(unittest.TestCase):
         old_start = g.extract_date_from_title(title, POST)
         self.assertEqual(str(ev['uid']), g.stable_uid('ffxiv','[FFXIV] '+title+str(old_start)))
 
-if __name__ == '__main__': unittest.main()
+
+
+class OfficialScheduleTests(unittest.TestCase):
+    host = 'https://na.finalfantasyxiv.com'
+    hunt = host + '/lodestone/topics/detail/ff9a765a27236b66f516cac46a8eb33fab7930a3'
+    maintenance = host + '/lodestone/news/detail/c10fb67533654a9a47542ed176cb5a7293a87b5e'
+    special = host + '/lodestone/special/mogmog-collection/202612/v261tbo7cq'
+    short = 'https://sqex.to/8g5ws'
+    crossover = host + '/lodestone/topics/detail/44d7f515b6157602c144c5dba37a110bdecda702'
+
+    @staticmethod
+    def fixture(name):
+        return (Path(__file__).parent / 'tests' / 'fixtures' / ('ffxiv_' + name + '_schedule.html')).read_text()
+
+    def test_generator_preserves_published_uids_and_uses_official_ranges(self):
+        topics = [
+            dict(title=TITLE, url=self.crossover, time=POST.isoformat()),
+            dict(title='Moogle Treasure Trove - The Second Hunt for Astronomy Commences December 1!',
+                 url=self.hunt, time='2026-11-24T08:00:00Z'),
+        ]
+        maintenance = [dict(title='All Worlds Maintenance (Nov. 30)', url=self.maintenance,
+                            time='2026-11-26T08:45:00Z')]
+        redirect = Response()
+        redirect.status_code = 302
+        redirect.headers = {'Location': self.special}
+
+        def get(url, **kwargs):
+            if '/news/topics' in url:
+                return Response(data=topics)
+            if '/news/maintenance' in url:
+                return Response(data=maintenance)
+            if url == self.short:
+                self.assertEqual(kwargs, {'allow_redirects': False})
+                return redirect
+            name = {self.hunt: 'topic', self.special: 'hunt',
+                    self.maintenance: 'maint', self.crossover: 'xvi'}[url]
+            return Response(text=self.fixture(name))
+
+        with patch.object(g, 'get', side_effect=get):
+            events = g.get_ffxiv_events()
+        self.assertCountEqual([str(e['url']) for e in events], [self.hunt, self.maintenance, self.crossover])
+        expected = {
+            self.hunt: ('2041fe01961b', '20261201T080000Z', '20270112T075900Z'),
+            self.maintenance: ('09683dc7e25f', '20261201T060000Z', '20261201T100000Z'),
+            self.crossover: ('3108d0da2fdf', '20261118T080000Z', '20261209T145900Z'),
+        }
+        for e in events:
+            uid, start, end = expected[str(e['url'])]
+            self.assertEqual(str(e['uid']), uid + '@mmo-calendar')
+            self.assertIn(('DTSTART:'+start).encode(), e.to_ical())
+            self.assertIn(('DTEND:'+end).encode(), e.to_ical())
+
+    def test_foreign_redirect_rejected(self):
+        redirect = Response()
+        redirect.status_code = 302
+        redirect.headers = {'Location': self.special.replace('.com/', '.example/')}
+        with patch.object(g, 'get', return_value=redirect) as get:
+            self.assertIsNone(g.moogle_page_url(self.short))
+            get.assert_called_once_with(self.short, allow_redirects=False)
+
+    def test_conflicting_moogle_periods_rejected(self):
+        html = self.fixture('hunt')
+        html += html.replace('January 11', 'January 12')
+        self.assertEqual(g.extract_moogle_schedule(BeautifulSoup(html, 'html.parser')), (None, None))
+
+    def test_multiple_maintenance_windows_rejected(self):
+        html = self.fixture('maint').replace('[Affected Service]', 'Dec. 3, 2026 1:00 p.m. '
+                                             'to Dec. 3, 2026 3:00 p.m. (PST)<br>[Affected Service]')
+        self.assertEqual(g.extract_maintenance_schedule(BeautifulSoup(html, 'html.parser')), (None, None))
+
+    def test_maintenance_without_a_signed_time_keeps_previous_dates(self):
+        item = dict(title='Maintenance', url=self.maintenance, time=POST.isoformat())
+        def get(url):
+            if url == self.maintenance:
+                return Response(text=self.fixture('maint').replace('(PST)', '(EST)'))
+            return Response(data=[item] if '/news/maintenance' in url else [])
+        with patch.object(g, 'get', side_effect=get):
+            ev, = g.get_ffxiv_events()
+        self.assertEqual(ev.decoded('dtstart'), POST)
+        self.assertEqual(ev.decoded('dtend'), POST + g.timedelta(hours=6))
+        self.assertEqual(str(ev['uid']), g.stable_uid('ffxiv-maint', '[FFXIV] Maintenance'+str(POST)))
+
+
+if __name__ == '__main__':
+    unittest.main()

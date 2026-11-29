@@ -201,17 +201,84 @@ def extract_inline_schedule(soup):
     if len(matches) != 1:
         return None, None
     match = matches[0]
+    return explicit_utc_range(*match.groups())
+
+
+def explicit_utc_range(first_date, first_clock, first_zone, last_date, last_clock, last_zone):
     values = []
-    for offset in (1, 4):
-        date, clock, zone = match.group(offset, offset + 1, offset + 2)
-        try:
-            local = datetime.strptime(
-                f"{date.replace(',', '')} {clock.replace('.', '')}", "%B %d %Y %I:%M %p")
-        except ValueError:
+    for date, clock, zone in (
+        (first_date, first_clock, first_zone or last_zone),
+        (last_date, last_clock, last_zone),
+    ):
+        stamp = f"{date.replace(',', '').replace('.', '')} {clock.replace('.', '')}"
+        for fmt in ("%B %d %Y %I:%M %p", "%b %d %Y %I:%M %p"):
+            try:
+                local = datetime.strptime(stamp, fmt)
+                break
+            except ValueError:
+                continue
+        else:
             return None, None
         hours = {"PST": -8, "PDT": -7, "UTC": 0, "GMT": 0}[zone.upper()]
         values.append(local.replace(tzinfo=timezone(timedelta(hours=hours))).astimezone(timezone.utc))
     return tuple(values) if values[1] > values[0] else (None, None)
+
+
+_LODESTONE_ORIGIN = "https://na.finalfantasyxiv.com"
+_RE_MOOGLE_PAGE = re.compile(r"/lodestone/special/mogmog-collection/\d{6}/[\w-]+/?")
+_ZONE = r"\((PST|PDT|UTC|GMT)\)"
+_MOOGLE_DATE = (
+    r"(?:(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+)?"
+    r"(\w+ \d{1,2},? \d{4})\s+at\s+(\d{1,2}:\d{2}\s+[ap]\.m\.)"
+)
+_RE_MOOGLE_RANGE = re.compile(
+    r"from\s+" + _MOOGLE_DATE + r"(?:\s+" + _ZONE + r")?\s+to\s+"
+    + _MOOGLE_DATE + r"\s+" + _ZONE, re.IGNORECASE,
+)
+
+
+def moogle_page_url(href):
+    # Do not follow arbitrary redirects. Accept one redirect to the exact
+    # official NA Treasure Trove path, not to images, tracking or other pages.
+    if re.fullmatch(r"https://sqex\.to/[A-Za-z0-9]+", href):
+        response = get(href, allow_redirects=False)
+        if response is None or response.status_code not in (301, 302, 303, 307, 308):
+            return None
+        href = response.headers.get("Location", "")
+    path = href.removeprefix(_LODESTONE_ORIGIN)
+    return _LODESTONE_ORIGIN + path if _RE_MOOGLE_PAGE.fullmatch(path) else None
+
+
+def extract_moogle_schedule(soup):
+    # Desktop and mobile markup duplicate the overall period. Conflicting
+    # periods are not safe to guess, nor are weekly objective times.
+    ranges = {
+        m.groups()
+        for period in soup.select(".content__span__period.na")
+        if (m := _RE_MOOGLE_RANGE.fullmatch(period.get_text(" ", strip=True)))
+    }
+    return explicit_utc_range(*next(iter(ranges))) if len(ranges) == 1 else (None, None)
+
+
+_MAINT_DATE = r"([A-Za-z]+\.? \d{1,2}, \d{4})\s+(\d{1,2}:\d{2}\s+[ap]\.m\.)"
+_RE_MAINT_RANGE = re.compile(
+    r"\[Date\s*&\s*Time\]\s*" + _MAINT_DATE + r"(?:\s+" + _ZONE + r")?\s+to\s+"
+    + _MAINT_DATE + r"\s+" + _ZONE, re.IGNORECASE,
+)
+
+
+def extract_maintenance_schedule(soup):
+    text = " ".join(node.get_text(" ", strip=True) for node in soup.select(".news__detail__wrapper"))
+    matches = list(_RE_MAINT_RANGE.finditer(text))
+    if len(matches) != 1:
+        return None, None
+    # The notice sometimes lists multiple windows under one label; do not
+    # publish just the first of those as the entire maintenance period.
+    tail = text[matches[0].end():].split("[", 1)[0]
+    if re.search(_MAINT_DATE, tail, re.IGNORECASE):
+        return None, None
+    return explicit_utc_range(*matches[0].groups())
+
 
 def get_ffxiv_events():
     events = []
@@ -227,6 +294,7 @@ def get_ffxiv_events():
             post_time = datetime.fromisoformat(item["time"].replace("Z", "+00:00"))
             start, end = None, None
             inline_start, inline_end = None, None
+            moogle_start, moogle_end = None, None
             # try scraping the special event page for a full date range
             tr = get(topic_url)
             if tr:
@@ -239,16 +307,23 @@ def get_ffxiv_events():
                         start, end = extract_dates_from_lodestone_page(full)
                         if start:
                             break
+                    if "moogle treasure trove" in title.lower() and "special site" in a.get_text(" ", strip=True).lower():
+                        full = moogle_page_url(href)
+                        if full:
+                            page = get(full)
+                            if page:
+                                moogle_start, moogle_end = extract_moogle_schedule(
+                                    BeautifulSoup(page.text, "html.parser"))
             # fallback: parse date from the title itself ("Begins February 26!")
             uid_start = None
             if not start:
                 start = extract_date_from_title(title, post_time)
                 if not start:
                     start = post_time
-                if inline_start:
+                if moogle_start or inline_start:
                     # Retain the fallback identity subscribers already received.
                     uid_start = start
-                    start, end = inline_start, inline_end
+                    start, end = (moogle_start, moogle_end) if moogle_start else (inline_start, inline_end)
             if not end:
                 end = start + timedelta(days=14)
             events.append(make_event(
@@ -263,12 +338,20 @@ def get_ffxiv_events():
     if r2:
         for item in r2.json():
             post_time = datetime.fromisoformat(item["time"].replace("Z", "+00:00"))
+            url = item.get("url", "")
+            start, end = None, None
+            if url.startswith(_LODESTONE_ORIGIN) and re.fullmatch(
+                r"/lodestone/news/detail/[a-f0-9]+/?", url.removeprefix(_LODESTONE_ORIGIN)
+            ):
+                page = get(url)
+                if page:
+                    start, end = extract_maintenance_schedule(BeautifulSoup(page.text, "html.parser"))
             events.append(make_event(
                 summary=f"[FFXIV] {item.get('title','')}",
-                dtstart=post_time,
-                dtend=post_time + timedelta(hours=6),
+                dtstart=start or post_time,
+                dtend=end or post_time + timedelta(hours=6),
                 description=item.get("description", ""),
-                url=item.get("url", ""), source="ffxiv-maint",
+                url=url, source="ffxiv-maint", uid_start=post_time,
             ))
     return events
 
