@@ -226,38 +226,69 @@ def explicit_utc_range(first_date, first_clock, first_zone, last_date, last_cloc
 
 _LODESTONE_ORIGIN = "https://na.finalfantasyxiv.com"
 _RE_MOOGLE_PAGE = re.compile(r"/lodestone/special/mogmog-collection/\d{6}/[\w-]+/?")
+_RE_STARLIGHT_PAGE = re.compile(r"/lodestone/special/\d{4}/Starlight_Celebration/[\w-]+/?")
 _ZONE = r"\((PST|PDT|UTC|GMT)\)"
-_MOOGLE_DATE = (
+_SPECIAL_DATE = (
     r"(?:(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+)?"
     r"(\w+ \d{1,2},? \d{4})\s+at\s+(\d{1,2}:\d{2}\s+[ap]\.m\.)"
 )
-_RE_MOOGLE_RANGE = re.compile(
-    r"from\s+" + _MOOGLE_DATE + r"(?:\s+" + _ZONE + r")?\s+to\s+"
-    + _MOOGLE_DATE + r"\s+" + _ZONE, re.IGNORECASE,
+_RE_TIMED_SPECIAL_RANGE = re.compile(
+    r"from\s+" + _SPECIAL_DATE + r"(?:\s+" + _ZONE + r")?\s+to\s+"
+    + _SPECIAL_DATE + r"\s+" + _ZONE, re.IGNORECASE,
 )
 
 
-def moogle_page_url(href):
-    # Do not follow arbitrary redirects. Accept one redirect to the exact
-    # official NA Treasure Trove path, not to images, tracking or other pages.
+def official_special_page_url(href, path_pattern):
+    # Resolve only one short-link redirect, and accept only a matching
+    # official NA Lodestone destination.
     if re.fullmatch(r"https://sqex\.to/[A-Za-z0-9]+", href):
         response = get(href, allow_redirects=False)
         if response is None or response.status_code not in (301, 302, 303, 307, 308):
             return None
         href = response.headers.get("Location", "")
     path = href.removeprefix(_LODESTONE_ORIGIN)
-    return _LODESTONE_ORIGIN + path if _RE_MOOGLE_PAGE.fullmatch(path) else None
+    return _LODESTONE_ORIGIN + path if path_pattern.fullmatch(path) else None
+
+
+def moogle_page_url(href):
+    return official_special_page_url(href, _RE_MOOGLE_PAGE)
+
+
+def extract_timed_special_schedule(soup, selector):
+    # Accept duplicated markup for the same period, but not conflicting
+    # periods. A trailing timezone applies to both endpoints unless labeled.
+    ranges = {
+        m.groups()
+        for period in soup.select(selector)
+        if (m := _RE_TIMED_SPECIAL_RANGE.fullmatch(period.get_text(" ", strip=True)))
+    }
+    return explicit_utc_range(*next(iter(ranges))) if len(ranges) == 1 else (None, None)
+
 
 
 def extract_moogle_schedule(soup):
-    # Desktop and mobile markup duplicate the overall period. Conflicting
-    # periods are not safe to guess, nor are weekly objective times.
-    ranges = {
-        m.groups()
-        for period in soup.select(".content__span__period.na")
-        if (m := _RE_MOOGLE_RANGE.fullmatch(period.get_text(" ", strip=True)))
-    }
-    return explicit_utc_range(*next(iter(ranges))) if len(ranges) == 1 else (None, None)
+    return extract_timed_special_schedule(soup, ".content__span__period.na")
+
+
+def fetch_starlight_schedule(soup):
+    urls = set()
+    for link in soup.select(".news__detail__wrapper a[href]"):
+        href = link["href"]
+        label = link.get_text(" ", strip=True).casefold().rstrip(".")
+        if label == "read on for details" or _RE_STARLIGHT_PAGE.fullmatch(
+            href.removeprefix(_LODESTONE_ORIGIN)
+        ):
+            url = official_special_page_url(href, _RE_STARLIGHT_PAGE)
+            if url:
+                urls.add(url)
+    if len(urls) != 1:
+        return None, None
+    page = get(next(iter(urls)), allow_redirects=False)
+    if page is None or page.status_code != 200:
+        return None, None
+    return extract_timed_special_schedule(
+        BeautifulSoup(page.text, "html.parser"), ".content__span > p.na",
+    )
 
 
 _MAINT_DATE = r"([A-Za-z]+\.? \d{1,2}, \d{4})\s+(\d{1,2}:\d{2}\s+[ap]\.m\.)"
@@ -294,36 +325,42 @@ def get_ffxiv_events():
             post_time = datetime.fromisoformat(item["time"].replace("Z", "+00:00"))
             start, end = None, None
             inline_start, inline_end = None, None
-            moogle_start, moogle_end = None, None
+            official_start, official_end = None, None
             # try scraping the special event page for a full date range
             tr = get(topic_url)
             if tr:
                 soup = BeautifulSoup(tr.text, "html.parser")
                 inline_start, inline_end = extract_inline_schedule(soup)
-                for a in soup.find_all("a", href=True):
-                    href = a["href"]
-                    if re.search(r"/lodestone/special/\d{4}/", href) and "utm" not in href:
-                        full = href if href.startswith("http") else f"https://na.finalfantasyxiv.com{href}"
-                        start, end = extract_dates_from_lodestone_page(full)
-                        if start:
-                            break
-                    if "moogle treasure trove" in title.lower() and "special site" in a.get_text(" ", strip=True).lower():
-                        full = moogle_page_url(href)
-                        if full:
-                            page = get(full)
-                            if page:
-                                moogle_start, moogle_end = extract_moogle_schedule(
-                                    BeautifulSoup(page.text, "html.parser"))
+                if "starlight celebration" in title.lower():
+                    # The legacy parser assumes UTC even when the page says PST.
+                    official_start, official_end = fetch_starlight_schedule(soup)
+                else:
+                    for a in soup.find_all("a", href=True):
+                        href = a["href"]
+                        if re.search(r"/lodestone/special/\d{4}/", href) and "utm" not in href:
+                            full = href if href.startswith("http") else f"https://na.finalfantasyxiv.com{href}"
+                            start, end = extract_dates_from_lodestone_page(full)
+                            if start:
+                                break
+                        if "moogle treasure trove" in title.lower() and "special site" in a.get_text(" ", strip=True).lower():
+                            full = moogle_page_url(href)
+                            if full:
+                                page = get(full)
+                                if page:
+                                    official_start, official_end = extract_moogle_schedule(
+                                        BeautifulSoup(page.text, "html.parser"))
             # fallback: parse date from the title itself ("Begins February 26!")
             uid_start = None
             if not start:
                 start = extract_date_from_title(title, post_time)
                 if not start:
                     start = post_time
-                if moogle_start or inline_start:
+                if official_start or inline_start:
                     # Retain the fallback identity subscribers already received.
                     uid_start = start
-                    start, end = (moogle_start, moogle_end) if moogle_start else (inline_start, inline_end)
+                    start, end = (
+                        (official_start, official_end) if official_start else (inline_start, inline_end)
+                    )
             if not end:
                 end = start + timedelta(days=14)
             events.append(make_event(

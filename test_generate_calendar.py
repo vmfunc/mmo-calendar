@@ -11,7 +11,9 @@ POST = datetime(2026, 11, 11, 8, tzinfo=timezone.utc)
 TITLE = 'FINAL FANTASY XIV x FINAL FANTASY XVI Crossover Event Returns!'
 
 class Response:
-    def __init__(self, text='', data=None): self.text, self.data = text, data
+    def __init__(self, text='', data=None, status_code=200, headers=None):
+        self.text, self.data = text, data
+        self.status_code, self.headers = status_code, headers or {}
     def json(self): return self.data
 
 class ScheduleTests(unittest.TestCase):
@@ -76,6 +78,10 @@ class OfficialScheduleTests(unittest.TestCase):
     special = host + '/lodestone/special/mogmog-collection/202612/v261tbo7cq'
     short = 'https://sqex.to/8g5ws'
     crossover = host + '/lodestone/topics/detail/44d7f515b6157602c144c5dba37a110bdecda702'
+    starlight = host + '/lodestone/topics/detail/e49cb16993867b4bea7624e0ffe3a94a7fd3aca8'
+    starlight_page = host + '/lodestone/special/2026/Starlight_Celebration/bifk4jh2td'
+    starlight_short = 'https://sqex.to/T0SVk'
+    starlight_title = 'Starlight Celebration Begins December 17!'
 
     @staticmethod
     def fixture(name):
@@ -86,6 +92,7 @@ class OfficialScheduleTests(unittest.TestCase):
             dict(title=TITLE, url=self.crossover, time=POST.isoformat()),
             dict(title='Moogle Treasure Trove - The Second Hunt for Astronomy Commences December 1!',
                  url=self.hunt, time='2026-11-24T08:00:00Z'),
+            dict(title=self.starlight_title, url=self.starlight, time='2026-12-10T08:00:00Z'),
         ]
         maintenance = [dict(title='All Worlds Maintenance (Nov. 30)', url=self.maintenance,
                             time='2026-11-26T08:45:00Z')]
@@ -101,23 +108,79 @@ class OfficialScheduleTests(unittest.TestCase):
             if url == self.short:
                 self.assertEqual(kwargs, {'allow_redirects': False})
                 return redirect
+            if url == self.starlight:
+                return Response(text=self.starlight_topic_html(self.starlight_short))
+            if url == self.starlight_short:
+                self.assertEqual(kwargs, {'allow_redirects': False})
+                return Response(status_code=302, headers={'Location': self.starlight_page})
+            if url == self.starlight_page:
+                self.assertEqual(kwargs, {'allow_redirects': False})
+                return Response(text=self.fixture('starlight'))
             name = {self.hunt: 'topic', self.special: 'hunt',
                     self.maintenance: 'maint', self.crossover: 'xvi'}[url]
             return Response(text=self.fixture(name))
 
         with patch.object(g, 'get', side_effect=get):
             events = g.get_ffxiv_events()
-        self.assertCountEqual([str(e['url']) for e in events], [self.hunt, self.maintenance, self.crossover])
+        self.assertCountEqual([str(e['url']) for e in events],
+                              [self.hunt, self.maintenance, self.crossover, self.starlight])
         expected = {
             self.hunt: ('2041fe01961b', '20261201T080000Z', '20270112T075900Z'),
             self.maintenance: ('09683dc7e25f', '20261201T060000Z', '20261201T100000Z'),
             self.crossover: ('3108d0da2fdf', '20261118T080000Z', '20261209T145900Z'),
+            self.starlight: ('d7cb5478bc66', '20261217T080000Z', '20261231T145900Z'),
         }
         for e in events:
             uid, start, end = expected[str(e['url'])]
             self.assertEqual(str(e['uid']), uid + '@mmo-calendar')
             self.assertIn(('DTSTART:'+start).encode(), e.to_ical())
             self.assertIn(('DTEND:'+end).encode(), e.to_ical())
+
+    @staticmethod
+    def starlight_topic_html(href):
+        return ('<div class="news__detail__wrapper">'
+                f'<p><a href="{href}">Read on for details</a></p></div>')
+
+    def starlight_event(self, href, page_response):
+        item = dict(title=self.starlight_title, url=self.starlight, time='2026-12-10T08:00:00Z')
+
+        def get(url, **kwargs):
+            if '/news/topics' in url:
+                return Response(data=[item])
+            if '/news/maintenance' in url:
+                return Response(data=[])
+            if url == self.starlight:
+                return Response(text=self.starlight_topic_html(href))
+            if url in (self.starlight_short, self.starlight_page):
+                self.assertEqual(kwargs, {'allow_redirects': False})
+                return page_response
+            raise AssertionError(f'unexpected fetch: {url}')
+
+        with patch.object(g, 'get', side_effect=get):
+            event, = g.get_ffxiv_events()
+        self.assertEqual(str(event['uid']), 'd7cb5478bc66@mmo-calendar')
+        return event.to_ical()
+
+    def test_starlight_direct_page_uses_explicit_timezone(self):
+        event = self.starlight_event(self.starlight_page, Response(text=self.fixture('starlight')))
+        self.assertIn(b'DTSTART:20261217T080000Z', event)
+        self.assertIn(b'DTEND:20261231T145900Z', event)
+
+    def test_starlight_bad_sources_keep_the_original_fallback(self):
+        html = self.fixture('starlight')
+        cases = {
+            'invalid time zone': (self.starlight_page, Response(text=html.replace('(PST)', '(EST)'))),
+            'conflicting periods': (self.starlight_page, Response(text=html + html.replace('6:59', '7:59'))),
+            'offsite redirect': (self.starlight_short, Response(
+                status_code=302, headers={'Location': self.starlight_page.replace('.com/', '.example/')})),
+            'second redirect': (self.starlight_page, Response(
+                status_code=302, headers={'Location': self.starlight_page + '/other'}, text=html)),
+        }
+        for label, (href, response) in cases.items():
+            with self.subTest(label=label):
+                event = self.starlight_event(href, response)
+                self.assertIn(b'DTSTART:20261217T000000Z', event)
+                self.assertIn(b'DTEND:20261231T000000Z', event)
 
     def test_foreign_redirect_rejected(self):
         redirect = Response()
