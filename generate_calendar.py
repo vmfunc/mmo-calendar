@@ -41,7 +41,7 @@ def stable_uid(source, key):
     h = hashlib.sha1(f"{source}:{key}".encode()).hexdigest()[:12]
     return f"{h}@mmo-calendar"
 
-def make_event(summary, dtstart, dtend=None, description="", url="", source=""):
+def make_event(summary, dtstart, dtend=None, description="", url="", source="", uid_start=None):
     ev = Event()
     ev.add("summary", summary)
     ev.add("dtstart", dtstart)
@@ -50,7 +50,7 @@ def make_event(summary, dtstart, dtend=None, description="", url="", source=""):
         ev.add("description", description)
     if url:
         ev.add("url", url)
-    ev.add("uid",     stable_uid(source, summary + str(dtstart)))
+    ev.add("uid",     stable_uid(source, summary + str(uid_start if uid_start is not None else dtstart)))
     ev.add("dtstamp", datetime.now(timezone.utc))
     return ev
 
@@ -171,6 +171,146 @@ def extract_dates_from_lodestone_page(url):
         parse_lodestone_date(m.group(3), m.group(4)),
     )
 
+
+# Inline topic schedules sometimes link to a short URL instead of a dated
+# special page. Only use a single explicitly labelled, fully timed range.
+_INLINE_DATE = (
+    r"(?:(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+)?"
+    r"(\w+ \d{1,2},? \d{4})\s+at\s+"
+    r"(\d{1,2}:\d{2}\s+[ap]\.m\.)\s+\((PST|PDT|UTC|GMT)\)"
+)
+RE_INLINE_RANGE = re.compile(
+    r"\bfrom\s+" + _INLINE_DATE + r"\s+to\s+" + _INLINE_DATE,
+    re.IGNORECASE,
+)
+
+
+def extract_inline_schedule(soup):
+    headings = [h for h in soup.find_all(re.compile(r"^h[1-6]$"))
+                if h.get_text(" ", strip=True).casefold() == "event schedule"]
+    if len(headings) != 1:
+        return None, None
+    parts = []
+    for sibling in headings[0].next_siblings:
+        if getattr(sibling, "name", None) and re.fullmatch(r"h[1-6]", sibling.name):
+            if sibling.get_text(" ", strip=True):
+                break
+            continue
+        parts.append(sibling.get_text(" ", strip=True) if hasattr(sibling, "get_text") else str(sibling))
+    matches = list(RE_INLINE_RANGE.finditer(" ".join(parts)))
+    if len(matches) != 1:
+        return None, None
+    match = matches[0]
+    return explicit_utc_range(*match.groups())
+
+
+def explicit_utc_range(first_date, first_clock, first_zone, last_date, last_clock, last_zone):
+    values = []
+    for date, clock, zone in (
+        (first_date, first_clock, first_zone or last_zone),
+        (last_date, last_clock, last_zone),
+    ):
+        stamp = f"{date.replace(',', '').replace('.', '')} {clock.replace('.', '')}"
+        for fmt in ("%B %d %Y %I:%M %p", "%b %d %Y %I:%M %p"):
+            try:
+                local = datetime.strptime(stamp, fmt)
+                break
+            except ValueError:
+                continue
+        else:
+            return None, None
+        hours = {"PST": -8, "PDT": -7, "UTC": 0, "GMT": 0}[zone.upper()]
+        values.append(local.replace(tzinfo=timezone(timedelta(hours=hours))).astimezone(timezone.utc))
+    return tuple(values) if values[1] > values[0] else (None, None)
+
+
+_LODESTONE_ORIGIN = "https://na.finalfantasyxiv.com"
+_RE_MOOGLE_PAGE = re.compile(r"/lodestone/special/mogmog-collection/\d{6}/[\w-]+/?")
+_RE_STARLIGHT_PAGE = re.compile(r"/lodestone/special/\d{4}/Starlight_Celebration/[\w-]+/?")
+_ZONE = r"\((PST|PDT|UTC|GMT)\)"
+_SPECIAL_DATE = (
+    r"(?:(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+)?"
+    r"(\w+ \d{1,2},? \d{4})\s+at\s+(\d{1,2}:\d{2}\s+[ap]\.m\.)"
+)
+_RE_TIMED_SPECIAL_RANGE = re.compile(
+    r"from\s+" + _SPECIAL_DATE + r"(?:\s+" + _ZONE + r")?\s+to\s+"
+    + _SPECIAL_DATE + r"\s+" + _ZONE, re.IGNORECASE,
+)
+
+
+def official_special_page_url(href, path_pattern):
+    # Resolve only one short-link redirect, and accept only a matching
+    # official NA Lodestone destination.
+    if re.fullmatch(r"https://sqex\.to/[A-Za-z0-9]+", href):
+        response = get(href, allow_redirects=False)
+        if response is None or response.status_code not in (301, 302, 303, 307, 308):
+            return None
+        href = response.headers.get("Location", "")
+    path = href.removeprefix(_LODESTONE_ORIGIN)
+    return _LODESTONE_ORIGIN + path if path_pattern.fullmatch(path) else None
+
+
+def moogle_page_url(href):
+    return official_special_page_url(href, _RE_MOOGLE_PAGE)
+
+
+def extract_timed_special_schedule(soup, selector):
+    # Accept duplicated markup for the same period, but not conflicting
+    # periods. A trailing timezone applies to both endpoints unless labeled.
+    ranges = {
+        m.groups()
+        for period in soup.select(selector)
+        if (m := _RE_TIMED_SPECIAL_RANGE.fullmatch(period.get_text(" ", strip=True)))
+    }
+    return explicit_utc_range(*next(iter(ranges))) if len(ranges) == 1 else (None, None)
+
+
+
+def extract_moogle_schedule(soup):
+    return extract_timed_special_schedule(soup, ".content__span__period.na")
+
+
+def fetch_starlight_schedule(soup):
+    urls = set()
+    for link in soup.select(".news__detail__wrapper a[href]"):
+        href = link["href"]
+        label = link.get_text(" ", strip=True).casefold().rstrip(".")
+        if label == "read on for details" or _RE_STARLIGHT_PAGE.fullmatch(
+            href.removeprefix(_LODESTONE_ORIGIN)
+        ):
+            url = official_special_page_url(href, _RE_STARLIGHT_PAGE)
+            if url:
+                urls.add(url)
+    if len(urls) != 1:
+        return None, None
+    page = get(next(iter(urls)), allow_redirects=False)
+    if page is None or page.status_code != 200:
+        return None, None
+    return extract_timed_special_schedule(
+        BeautifulSoup(page.text, "html.parser"), ".content__span > p.na",
+    )
+
+
+_MAINT_DATE = r"([A-Za-z]+\.? \d{1,2}, \d{4})\s+(\d{1,2}:\d{2}\s+[ap]\.m\.)"
+_RE_MAINT_RANGE = re.compile(
+    r"\[Date\s*&\s*Time\]\s*" + _MAINT_DATE + r"(?:\s+" + _ZONE + r")?\s+to\s+"
+    + _MAINT_DATE + r"\s+" + _ZONE, re.IGNORECASE,
+)
+
+
+def extract_maintenance_schedule(soup):
+    text = " ".join(node.get_text(" ", strip=True) for node in soup.select(".news__detail__wrapper"))
+    matches = list(_RE_MAINT_RANGE.finditer(text))
+    if len(matches) != 1:
+        return None, None
+    # The notice sometimes lists multiple windows under one label; do not
+    # publish just the first of those as the entire maintenance period.
+    tail = text[matches[0].end():].split("[", 1)[0]
+    if re.search(_MAINT_DATE, tail, re.IGNORECASE):
+        return None, None
+    return explicit_utc_range(*matches[0].groups())
+
+
 def get_ffxiv_events():
     events = []
     print("Fetching FFXIV topics from lodestonenews.com…")
@@ -184,29 +324,50 @@ def get_ffxiv_events():
             topic_url = item.get("url", "")
             post_time = datetime.fromisoformat(item["time"].replace("Z", "+00:00"))
             start, end = None, None
+            inline_start, inline_end = None, None
+            official_start, official_end = None, None
             # try scraping the special event page for a full date range
             tr = get(topic_url)
             if tr:
                 soup = BeautifulSoup(tr.text, "html.parser")
-                for a in soup.find_all("a", href=True):
-                    href = a["href"]
-                    if re.search(r"/lodestone/special/\d{4}/", href) and "utm" not in href:
-                        full = href if href.startswith("http") else f"https://na.finalfantasyxiv.com{href}"
-                        start, end = extract_dates_from_lodestone_page(full)
-                        if start:
-                            break
+                inline_start, inline_end = extract_inline_schedule(soup)
+                if "starlight celebration" in title.lower():
+                    # The legacy parser assumes UTC even when the page says PST.
+                    official_start, official_end = fetch_starlight_schedule(soup)
+                else:
+                    for a in soup.find_all("a", href=True):
+                        href = a["href"]
+                        if re.search(r"/lodestone/special/\d{4}/", href) and "utm" not in href:
+                            full = href if href.startswith("http") else f"https://na.finalfantasyxiv.com{href}"
+                            start, end = extract_dates_from_lodestone_page(full)
+                            if start:
+                                break
+                        if "moogle treasure trove" in title.lower() and "special site" in a.get_text(" ", strip=True).lower():
+                            full = moogle_page_url(href)
+                            if full:
+                                page = get(full)
+                                if page:
+                                    official_start, official_end = extract_moogle_schedule(
+                                        BeautifulSoup(page.text, "html.parser"))
             # fallback: parse date from the title itself ("Begins February 26!")
+            uid_start = None
             if not start:
                 start = extract_date_from_title(title, post_time)
-            if not start:
-                start = post_time
+                if not start:
+                    start = post_time
+                if official_start or inline_start:
+                    # Retain the fallback identity subscribers already received.
+                    uid_start = start
+                    start, end = (
+                        (official_start, official_end) if official_start else (inline_start, inline_end)
+                    )
             if not end:
                 end = start + timedelta(days=14)
             events.append(make_event(
                 summary=f"[FFXIV] {title}",
                 dtstart=start, dtend=end,
                 description=item.get("description", ""),
-                url=topic_url, source="ffxiv",
+                url=topic_url, source="ffxiv", uid_start=uid_start,
             ))
 
     print("Fetching FFXIV maintenance from lodestonenews.com…")
@@ -214,12 +375,20 @@ def get_ffxiv_events():
     if r2:
         for item in r2.json():
             post_time = datetime.fromisoformat(item["time"].replace("Z", "+00:00"))
+            url = item.get("url", "")
+            start, end = None, None
+            if url.startswith(_LODESTONE_ORIGIN) and re.fullmatch(
+                r"/lodestone/news/detail/[a-f0-9]+/?", url.removeprefix(_LODESTONE_ORIGIN)
+            ):
+                page = get(url)
+                if page:
+                    start, end = extract_maintenance_schedule(BeautifulSoup(page.text, "html.parser"))
             events.append(make_event(
                 summary=f"[FFXIV] {item.get('title','')}",
-                dtstart=post_time,
-                dtend=post_time + timedelta(hours=6),
+                dtstart=start or post_time,
+                dtend=end or post_time + timedelta(hours=6),
                 description=item.get("description", ""),
-                url=item.get("url", ""), source="ffxiv-maint",
+                url=url, source="ffxiv-maint", uid_start=post_time,
             ))
     return events
 
