@@ -9,7 +9,7 @@ BEGIN:VEVENT
 SUMMARY:[FFXIV] Starlight Celebration Begins December 17!
 DTSTART:20261217T000000Z
 DTEND:20261231T000000Z
-DTSTAMP:20261210T220947Z
+DTSTAMP:20261211T230107Z
 UID:d7cb5478bc66@mmo-calendar
 DESCRIPTION:Wintry weather has settled in across the realm\, and it's time
   once more for the Starlight Celebration! With the Starlight Stalls openin
@@ -22,7 +22,7 @@ BEGIN:VEVENT
 SUMMARY:[FFXIV] FANTASIAN Neo Dimension Collaboration Items Return!
 DTSTART:20261204T080000Z
 DTEND:20261218T080000Z
-DTSTAMP:20261210T220949Z
+DTSTAMP:20261211T230109Z
 UID:9bda3503bda8@mmo-calendar
 DESCRIPTION:To celebrate the second anniversary of FANTASIAN Neo Dimension
  \, special collaboration items are back on the FINAL FANTASY XIV Online St
@@ -36,7 +36,7 @@ SUMMARY:[FFXIV] Moogle Treasure Trove - The Second Hunt for Astronomy Comm
  ences December 1!
 DTSTART:20261124T080000Z
 DTEND:20261208T080000Z
-DTSTAMP:20261210T220951Z
+DTSTAMP:20261211T230112Z
 UID:2041fe01961b@mmo-calendar
 DESCRIPTION:We are pleased to announce the return of the Moogle Treasure T
  rove starting Tuesday\, December 1\, 2026!\n\nThis special edition of the 
@@ -51,7 +51,7 @@ BEGIN:VEVENT
 SUMMARY:[FFXIV] The Road to Evercold Promotion Begins Today!
 DTSTART:20261116T080000Z
 DTEND:20261130T080000Z
-DTSTAMP:20261210T220954Z
+DTSTAMP:20261211T230114Z
 UID:0ae63d9ee2a0@mmo-calendar
 DESCRIPTION:The Road to Evercold begins today\, helping you prepare for th
  e upcoming release of Evercold!
@@ -59,26 +59,10 @@ URL:https://na.finalfantasyxiv.com/lodestone/topics/detail/70b427528118283
  03f3b19ffdf3cef9bd2bdc958
 END:VEVENT
 BEGIN:VEVENT
-SUMMARY:[FFXIV] FINAL FANTASY XIV x FINAL FANTASY XVI Crossover Event Retu
- rns!
-DTSTART:20261111T080000Z
-DTEND:20261125T080000Z
-DTSTAMP:20261210T220956Z
-UID:3108d0da2fdf@mmo-calendar
-DESCRIPTION:The FINAL FANTASY XVI crossover event\, The Path Infernal\, re
- turns to Eorzea!\n\nParticipate in the event to obtain several event items
- \, including the Torgal mount\, the Metian Attire inspired by protagonist 
- Clive Rosfield\, a minion\, orchestrion rolls\, and more. Whether you mis
- sed the previous event or simply wish to experience the adventure again\, 
- don't miss out!
-URL:https://na.finalfantasyxiv.com/lodestone/topics/detail/44d7f515b615760
- 2c144c5dba37a110bdecda702
-END:VEVENT
-BEGIN:VEVENT
 SUMMARY:[FFXIV] COMPANION App Maintenance (Dec. 7-8): Follow-up
 DTSTART:20261208T084000Z
 DTEND:20261208T144000Z
-DTSTAMP:20261210T220957Z
+DTSTAMP:20261211T230115Z
 UID:0e85df0049e5@mmo-calendar
 URL:https://na.finalfantasyxiv.com/lodestone/news/detail/b883eb06be80ed1fe
  c998a633b1aa0d9db4f0af2
@@ -88,7 +72,7 @@ SUMMARY:[FFXIV] All Worlds Maintenance for the Oceanian Data Center Reloca
  tion (Dec. 7-8): Follow-up
 DTSTART:20261208T082500Z
 DTEND:20261208T142500Z
-DTSTAMP:20261210T220957Z
+DTSTAMP:20261211T230115Z
 UID:8451c475ea2f@mmo-calendar
 URL:https://na.finalfantasyxiv.com/lodestone/news/detail/168aac285753bd371
  ac56d7605649b5db20391a9
@@ -97,7 +81,7 @@ BEGIN:VEVENT
 SUMMARY:[FFXIV] The Lodestone Maintenance (Dec. 7): Follow-up
 DTSTART:20261208T063000Z
 DTEND:20261208T123000Z
-DTSTAMP:20261210T220957Z
+DTSTAMP:20261211T230115Z
 UID:44311363dc0d@mmo-calendar
 URL:https://na.finalfantasyxiv.com/lodestone/news/detail/dd8c17f081f23b264
  72396b7628161a936ba9447
@@ -106,7 +90,7 @@ BEGIN:VEVENT
 SUMMARY:[FFXIV] The Lodestone Maintenance (Dec. 7): Late Completion Time
 DTSTART:20261208T044000Z
 DTEND:20261208T104000Z
-DTSTAMP:20261210T220957Z
+DTSTAMP:20261211T230115Z
 UID:5c9e009af275@mmo-calendar
 URL:https://na.finalfantasyxiv.com/lodestone/news/detail/fbc88a6a82ea4e8bf
  53d7e18e2fce927e8fd07e8
@@ -115,7 +99,7 @@ BEGIN:VEVENT
 SUMMARY:[FFXIV] The Lodestone Maintenance (Dec. 7)
 DTSTART:20261204T124500Z
 DTEND:20261204T184500Z
-DTSTAMP:20261210T220957Z
+DTSTAMP:20261211T230115Z
 UID:d4ecf4c8694b@mmo-calendar
 URL:https://na.finalfantasyxiv.com/lodestone/news/detail/dfb0d9225e6fd32e7
  3831da38f861e962e9ad0e4
@@ -125,7 +109,7 @@ SUMMARY:[FFXIV] All Worlds Maintenance for the Oceanian Data Center Reloca
  tion (Dec. 7-8)
 DTSTART:20261204T110000Z
 DTEND:20261204T170000Z
-DTSTAMP:20261210T220957Z
+DTSTAMP:20261211T230115Z
 UID:3a27854201cf@mmo-calendar
 URL:https://na.finalfantasyxiv.com/lodestone/news/detail/c14dd586301fe2f7f
  a0a5ff963f4fb7b5e4d0705
@@ -134,7 +118,7 @@ BEGIN:VEVENT
 SUMMARY:[FFXIV] COMPANION App Maintenance (Dec. 7-8)
 DTSTART:20261204T110000Z
 DTEND:20261204T170000Z
-DTSTAMP:20261210T220957Z
+DTSTAMP:20261211T230115Z
 UID:246a52d31b3d@mmo-calendar
 URL:https://na.finalfantasyxiv.com/lodestone/news/detail/177add441973f410a
  7af20848bf852445e2a7f6f
@@ -143,7 +127,7 @@ BEGIN:VEVENT
 SUMMARY:[FFXIV] All Worlds Maintenance (Nov. 30): Follow-up
 DTSTART:20261201T093000Z
 DTEND:20261201T153000Z
-DTSTAMP:20261210T220957Z
+DTSTAMP:20261211T230115Z
 UID:c4cfb1e11813@mmo-calendar
 URL:https://na.finalfantasyxiv.com/lodestone/news/detail/d58ccc2cb1eca9232
  ea4e06b48e080254b4cb868
@@ -152,7 +136,7 @@ BEGIN:VEVENT
 SUMMARY:[FFXIV] All Worlds Maintenance (Nov. 30)
 DTSTART:20261126T084500Z
 DTEND:20261126T144500Z
-DTSTAMP:20261210T220957Z
+DTSTAMP:20261211T230115Z
 UID:09683dc7e25f@mmo-calendar
 URL:https://na.finalfantasyxiv.com/lodestone/news/detail/c10fb67533654a9a4
  7542ed176cb5a7293a87b5e
@@ -161,7 +145,7 @@ BEGIN:VEVENT
 SUMMARY:[FFXIV] Mog Station Maintenance (Nov. 16)
 DTSTART:20261115T070000Z
 DTEND:20261115T130000Z
-DTSTAMP:20261210T220957Z
+DTSTAMP:20261211T230115Z
 UID:0c3ec3b1f9fd@mmo-calendar
 URL:https://na.finalfantasyxiv.com/lodestone/news/detail/a1e7b4b48e2d3e6e1
  07323290d79911821b3398a
@@ -170,7 +154,7 @@ BEGIN:VEVENT
 SUMMARY:[FFXIV] Online Store / Mog Station Maintenance (Nov. 15)
 DTSTART:20261114T070000Z
 DTEND:20261114T130000Z
-DTSTAMP:20261210T220957Z
+DTSTAMP:20261211T230115Z
 UID:81263912510c@mmo-calendar
 URL:https://na.finalfantasyxiv.com/lodestone/news/detail/44e0c2c612e339d98
  a9b5da28c760016b6173790
@@ -179,7 +163,7 @@ BEGIN:VEVENT
 SUMMARY:[FFXIV] The Lodestone Maintenance (Nov. 9-10): Completed Early
 DTSTART:20261110T094500Z
 DTEND:20261110T154500Z
-DTSTAMP:20261210T220957Z
+DTSTAMP:20261211T230115Z
 UID:c57d916e8e83@mmo-calendar
 URL:https://na.finalfantasyxiv.com/lodestone/news/detail/114b82bc8df6c6bec
  7c7c155aa616ef0ee94e390
@@ -188,7 +172,7 @@ BEGIN:VEVENT
 SUMMARY:[FFXIV] COMPANION App Maintenance (Nov. 9-10): Follow-up
 DTSTART:20261110T091000Z
 DTEND:20261110T151000Z
-DTSTAMP:20261210T220957Z
+DTSTAMP:20261211T230115Z
 UID:87144dd0a3b5@mmo-calendar
 URL:https://na.finalfantasyxiv.com/lodestone/news/detail/837f2e846319abb16
  6bdf11d94e3e40a38f2fa37
@@ -197,7 +181,7 @@ BEGIN:VEVENT
 SUMMARY:[FFXIV] All Worlds Maintenance (Nov. 9-10): Follow-up
 DTSTART:20261110T090000Z
 DTEND:20261110T150000Z
-DTSTAMP:20261210T220957Z
+DTSTAMP:20261211T230115Z
 UID:1778d873ab42@mmo-calendar
 URL:https://na.finalfantasyxiv.com/lodestone/news/detail/611e992461bd620df
  45700041e46569377ee2972
@@ -206,7 +190,7 @@ BEGIN:VEVENT
 SUMMARY:[FFXIV] The Lodestone Maintenance(Nov. 9-10)
 DTSTART:20261106T074000Z
 DTEND:20261106T134000Z
-DTSTAMP:20261210T220957Z
+DTSTAMP:20261211T230115Z
 UID:1117a20de511@mmo-calendar
 URL:https://na.finalfantasyxiv.com/lodestone/news/detail/c835059abfbb13977
  16a8ae9e555b3622640bbf4
@@ -215,7 +199,7 @@ BEGIN:VEVENT
 SUMMARY:[FFXIV] All Worlds Maintenance (Nov. 9-10)
 DTSTART:20261106T060000Z
 DTEND:20261106T120000Z
-DTSTAMP:20261210T220957Z
+DTSTAMP:20261211T230115Z
 UID:cea82725d233@mmo-calendar
 URL:https://na.finalfantasyxiv.com/lodestone/news/detail/319982c490718c2f3
  55b87bbb1e61fb455c7d286
@@ -224,7 +208,7 @@ BEGIN:VEVENT
 SUMMARY:[FFXIV] COMPANION App Maintenance (Nov. 9-10)
 DTSTART:20261106T060000Z
 DTEND:20261106T120000Z
-DTSTAMP:20261210T220957Z
+DTSTAMP:20261211T230115Z
 UID:ef9f9ac8dbff@mmo-calendar
 URL:https://na.finalfantasyxiv.com/lodestone/news/detail/5dab27af047b8b8d7
  fd40ac1783a106fb9017216
@@ -233,7 +217,7 @@ BEGIN:VEVENT
 SUMMARY:[FFXIV] Online Store / Mog Station Maintenance (Nov. 1)
 DTSTART:20261031T070000Z
 DTEND:20261031T130000Z
-DTSTAMP:20261210T220957Z
+DTSTAMP:20261211T230115Z
 UID:585b7df9b6af@mmo-calendar
 URL:https://na.finalfantasyxiv.com/lodestone/news/detail/dd452cbe526e23a82
  298c2ee2ae7f6b80f0e9c85
@@ -242,7 +226,7 @@ BEGIN:VEVENT
 SUMMARY:[FFXIV] Mog Station Maintenance (Oct. 30)
 DTSTART:20261028T070000Z
 DTEND:20261028T130000Z
-DTSTAMP:20261210T220957Z
+DTSTAMP:20261211T230115Z
 UID:8981756a49f7@mmo-calendar
 URL:https://na.finalfantasyxiv.com/lodestone/news/detail/67dcafc95be136e3a
  124a38750278fe2b0b26879
@@ -251,7 +235,7 @@ BEGIN:VEVENT
 SUMMARY:[FFXIV] Companion App Emergency Maintenance (Oct. 21): Follow-up
 DTSTART:20261023T101233Z
 DTEND:20261023T161233Z
-DTSTAMP:20261210T220957Z
+DTSTAMP:20261211T230115Z
 UID:e5dba3653223@mmo-calendar
 URL:https://na.finalfantasyxiv.com/lodestone/news/detail/05c15ca5d117e79c5
  99784fe51a0eb2f59705529
@@ -260,7 +244,7 @@ BEGIN:VEVENT
 SUMMARY:FFXIV Weekly Reset
 DTSTART:20250107T080000Z
 DTEND:20250107T090000Z
-DTSTAMP:20261210T220957Z
+DTSTAMP:20261211T230115Z
 UID:0b71f4900c1b@mmo-calendar
 RRULE:FREQ=WEEKLY;BYDAY=TU
 END:VEVENT
@@ -268,7 +252,7 @@ BEGIN:VEVENT
 SUMMARY:FFXIV Daily Reset
 DTSTART:20250101T150000Z
 DTEND:20250101T150100Z
-DTSTAMP:20261210T220957Z
+DTSTAMP:20261211T230115Z
 UID:2960a5f764ed@mmo-calendar
 RRULE:FREQ=DAILY
 END:VEVENT
@@ -276,7 +260,7 @@ BEGIN:VEVENT
 SUMMARY:FFXIV Jumbo Cactpot
 DTSTART:20250104T200000Z
 DTEND:20250104T210000Z
-DTSTAMP:20261210T220957Z
+DTSTAMP:20261211T230115Z
 UID:90dfe07608ac@mmo-calendar
 RRULE:FREQ=WEEKLY;BYDAY=SA
 END:VEVENT
