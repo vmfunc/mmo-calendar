@@ -81,6 +81,7 @@ class OfficialScheduleTests(unittest.TestCase):
     starlight = host + '/lodestone/topics/detail/e49cb16993867b4bea7624e0ffe3a94a7fd3aca8'
     starlight_page = host + '/lodestone/special/2026/Starlight_Celebration/bifk4jh2td'
     starlight_short = 'https://sqex.to/T0SVk'
+    fantasian = host + '/lodestone/topics/detail/6b2b9e6e614b2c4d77f23bdfdab74974955204ef'
     starlight_title = 'Starlight Celebration Begins December 17!'
 
     @staticmethod
@@ -93,6 +94,8 @@ class OfficialScheduleTests(unittest.TestCase):
             dict(title='Moogle Treasure Trove - The Second Hunt for Astronomy Commences December 1!',
                  url=self.hunt, time='2026-11-24T08:00:00Z'),
             dict(title=self.starlight_title, url=self.starlight, time='2026-12-10T08:00:00Z'),
+            dict(title='FANTASIAN Neo Dimension Collaboration Items Return!',
+                 url=self.fantasian, time='2026-12-04T08:00:00Z', description='Store items.'),
         ]
         maintenance = [dict(title='All Worlds Maintenance (Nov. 30)', url=self.maintenance,
                             time='2026-11-26T08:45:00Z')]
@@ -117,24 +120,46 @@ class OfficialScheduleTests(unittest.TestCase):
                 self.assertEqual(kwargs, {'allow_redirects': False})
                 return Response(text=self.fixture('starlight'))
             name = {self.hunt: 'topic', self.special: 'hunt',
-                    self.maintenance: 'maint', self.crossover: 'xvi'}[url]
+                    self.maintenance: 'maint', self.crossover: 'xvi',
+                    self.fantasian: 'fantasian'}[url]
             return Response(text=self.fixture(name))
 
         with patch.object(g, 'get', side_effect=get):
             events = g.get_ffxiv_events()
         self.assertCountEqual([str(e['url']) for e in events],
-                              [self.hunt, self.maintenance, self.crossover, self.starlight])
+                              [self.hunt, self.maintenance, self.crossover, self.starlight, self.fantasian])
         expected = {
             self.hunt: ('2041fe01961b', '20261201T080000Z', '20270112T075900Z'),
             self.maintenance: ('09683dc7e25f', '20261201T060000Z', '20261201T100000Z'),
             self.crossover: ('3108d0da2fdf', '20261118T080000Z', '20261209T145900Z'),
             self.starlight: ('d7cb5478bc66', '20261217T080000Z', '20261231T145900Z'),
+            self.fantasian: ('9bda3503bda8', '20261204T080000Z', '20270404T070000Z'),
         }
         for e in events:
             uid, start, end = expected[str(e['url'])]
             self.assertEqual(str(e['uid']), uid + '@mmo-calendar')
             self.assertIn(('DTSTART:'+start).encode(), e.to_ical())
             self.assertIn(('DTEND:'+end).encode(), e.to_ical())
+
+            if str(e['url']) == self.fantasian:
+                self.assertEqual(str(e['description']),
+                                 'Store items.\n\nStore availability start and end times are approximate.')
+
+    def test_store_availability_requires_one_fully_timed_range(self):
+        html = self.fixture('fantasian')
+        range_paragraph = str(BeautifulSoup(html, 'html.parser').find('p'))
+        cases = {
+            'missing first timezone': html.replace(' (PST)', ''),
+            'missing last timezone': html.replace(' (PDT)', ''),
+            'multiple fully timed ranges': html.replace('</div>', range_paragraph + '</div>'),
+            'second incomplete range': html.replace('</div>', range_paragraph.replace(' (PDT)', '') + '</div>'),
+            'unrelated heading': html.replace('Item Availability Period', 'Other Details'),
+            'outside article': html.replace('news__detail__wrapper', 'sidebar'),
+        }
+        for label, markup in cases.items():
+            with self.subTest(label=label):
+                self.assertEqual(g.extract_store_availability(BeautifulSoup(markup, 'html.parser')),
+                                 (None, None, ''))
 
     @staticmethod
     def starlight_topic_html(href):

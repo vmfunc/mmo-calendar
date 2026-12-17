@@ -174,22 +174,28 @@ def extract_dates_from_lodestone_page(url):
 
 # Inline topic schedules sometimes link to a short URL instead of a dated
 # special page. Only use a single explicitly labelled, fully timed range.
-_INLINE_DATE = (
+_INLINE_DAY = (
     r"(?:(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+)?"
-    r"(\w+ \d{1,2},? \d{4})\s+at\s+"
-    r"(\d{1,2}:\d{2}\s+[ap]\.m\.)\s+\((PST|PDT|UTC|GMT)\)"
+    r"(\w+ \d{1,2},? \d{4})"
 )
+_INLINE_CLOCK = r"(\d{1,2}:\d{2}\s+[ap]\.m\.)\s+\((PST|PDT|UTC|GMT)\)"
+_INLINE_DATE = _INLINE_DAY + r"\s+at\s+" + _INLINE_CLOCK
 RE_INLINE_RANGE = re.compile(
     r"\bfrom\s+" + _INLINE_DATE + r"\s+to\s+" + _INLINE_DATE,
     re.IGNORECASE,
 )
 
 
-def extract_inline_schedule(soup):
+_STORE_DATE = _INLINE_DAY + r"\s+(at|around)\s+" + _INLINE_CLOCK
+_RE_STORE_RANGE = re.compile(r"\bfrom\s+" + _STORE_DATE + r"\s+to\s+" + _STORE_DATE, re.IGNORECASE)
+_RE_RANGE_START = re.compile(r"\bfrom\s+" + _INLINE_DAY, re.IGNORECASE)
+
+
+def labelled_schedule_text(soup, label):
     headings = [h for h in soup.find_all(re.compile(r"^h[1-6]$"))
-                if h.get_text(" ", strip=True).casefold() == "event schedule"]
+                if h.get_text(" ", strip=True).casefold() == label]
     if len(headings) != 1:
-        return None, None
+        return ""
     parts = []
     for sibling in headings[0].next_siblings:
         if getattr(sibling, "name", None) and re.fullmatch(r"h[1-6]", sibling.name):
@@ -197,11 +203,36 @@ def extract_inline_schedule(soup):
                 break
             continue
         parts.append(sibling.get_text(" ", strip=True) if hasattr(sibling, "get_text") else str(sibling))
-    matches = list(RE_INLINE_RANGE.finditer(" ".join(parts)))
+    return " ".join(parts)
+
+
+def extract_inline_schedule(soup):
+    matches = list(RE_INLINE_RANGE.finditer(labelled_schedule_text(soup, "event schedule")))
     if len(matches) != 1:
         return None, None
     match = matches[0]
     return explicit_utc_range(*match.groups())
+
+
+def extract_store_availability(soup):
+    wrappers = soup.select(".news__detail__wrapper")
+    if len(wrappers) != 1:
+        return None, None, ""
+    text = labelled_schedule_text(wrappers[0], "item availability period")
+    # Count even incomplete candidate ranges, so one fully timed window
+    # cannot silently win over a second window missing its timezone.
+    if len(_RE_RANGE_START.findall(text)) != 1 or not (match := _RE_STORE_RANGE.search(text)):
+        return None, None, ""
+    (first_date, first_qualifier, first_clock, first_zone,
+     last_date, last_qualifier, last_clock, last_zone) = match.groups()
+    start, end = explicit_utc_range(first_date, first_clock, first_zone, last_date, last_clock, last_zone)
+    approximate = [endpoint for endpoint, qualifier in (
+        ("start", first_qualifier), ("end", last_qualifier),
+    ) if qualifier.casefold() == "around"]
+    note = "Store availability " + " and ".join(approximate) if approximate else ""
+    if approximate:
+        note += " times are approximate." if len(approximate) == 2 else " time is approximate."
+    return start, end, note if start and end else ""
 
 
 def explicit_utc_range(first_date, first_clock, first_zone, last_date, last_clock, last_zone):
@@ -326,11 +357,14 @@ def get_ffxiv_events():
             start, end = None, None
             inline_start, inline_end = None, None
             official_start, official_end = None, None
+            store_start, store_end, store_note = None, None, ""
+            description = item.get("description", "") or ""
             # try scraping the special event page for a full date range
             tr = get(topic_url)
             if tr:
                 soup = BeautifulSoup(tr.text, "html.parser")
                 inline_start, inline_end = extract_inline_schedule(soup)
+                store_start, store_end, store_note = extract_store_availability(soup)
                 if "starlight celebration" in title.lower():
                     # The legacy parser assumes UTC even when the page says PST.
                     official_start, official_end = fetch_starlight_schedule(soup)
@@ -361,12 +395,16 @@ def get_ffxiv_events():
                     start, end = (
                         (official_start, official_end) if official_start else (inline_start, inline_end)
                     )
+                elif store_start:
+                    uid_start = start
+                    start, end = store_start, store_end
+                    description = "\n\n".join(filter(None, (description, store_note)))
             if not end:
                 end = start + timedelta(days=14)
             events.append(make_event(
                 summary=f"[FFXIV] {title}",
                 dtstart=start, dtend=end,
-                description=item.get("description", ""),
+                description=description,
                 url=topic_url, source="ffxiv", uid_start=uid_start,
             ))
 
