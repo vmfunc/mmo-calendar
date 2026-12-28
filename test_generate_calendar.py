@@ -83,6 +83,10 @@ class OfficialScheduleTests(unittest.TestCase):
     starlight_short = 'https://sqex.to/T0SVk'
     fantasian = host + '/lodestone/topics/detail/6b2b9e6e614b2c4d77f23bdfdab74974955204ef'
     starlight_title = 'Starlight Celebration Begins December 17!'
+    heavensturn = host + '/lodestone/topics/detail/2e19a89f95756a700ce0de0b714f5fb48f5df7d2'
+    heavensturn_page = host + '/lodestone/special/2027/Heavensturn/4rj8dnb7sb'
+    heavensturn_short = 'https://sqex.to/QrHdX'
+    heavensturn_title = 'Heavensturn Begins on December 31!'
 
     @staticmethod
     def fixture(name):
@@ -94,6 +98,7 @@ class OfficialScheduleTests(unittest.TestCase):
             dict(title='Moogle Treasure Trove - The Second Hunt for Astronomy Commences December 1!',
                  url=self.hunt, time='2026-11-24T08:00:00Z'),
             dict(title=self.starlight_title, url=self.starlight, time='2026-12-10T08:00:00Z'),
+            dict(title=self.heavensturn_title, url=self.heavensturn, time='2026-12-25T08:00:00Z'),
             dict(title='FANTASIAN Neo Dimension Collaboration Items Return!',
                  url=self.fantasian, time='2026-12-04T08:00:00Z', description='Store items.'),
         ]
@@ -119,6 +124,14 @@ class OfficialScheduleTests(unittest.TestCase):
             if url == self.starlight_page:
                 self.assertEqual(kwargs, {'allow_redirects': False})
                 return Response(text=self.fixture('starlight'))
+            if url == self.heavensturn:
+                return Response(text=self.heavensturn_topic_html(self.heavensturn_short))
+            if url == self.heavensturn_short:
+                self.assertEqual(kwargs, {'allow_redirects': False})
+                return Response(status_code=302, headers={'Location': self.heavensturn_page})
+            if url == self.heavensturn_page:
+                self.assertEqual(kwargs, {'allow_redirects': False})
+                return Response(text=self.fixture('heavensturn'))
             name = {self.hunt: 'topic', self.special: 'hunt',
                     self.maintenance: 'maint', self.crossover: 'xvi',
                     self.fantasian: 'fantasian'}[url]
@@ -127,12 +140,13 @@ class OfficialScheduleTests(unittest.TestCase):
         with patch.object(g, 'get', side_effect=get):
             events = g.get_ffxiv_events()
         self.assertCountEqual([str(e['url']) for e in events],
-                              [self.hunt, self.maintenance, self.crossover, self.starlight, self.fantasian])
+                              [self.hunt, self.maintenance, self.crossover, self.starlight, self.heavensturn, self.fantasian])
         expected = {
             self.hunt: ('2041fe01961b', '20261201T080000Z', '20270112T075900Z'),
             self.maintenance: ('09683dc7e25f', '20261201T060000Z', '20261201T100000Z'),
             self.crossover: ('3108d0da2fdf', '20261118T080000Z', '20261209T145900Z'),
             self.starlight: ('d7cb5478bc66', '20261217T080000Z', '20261231T145900Z'),
+            self.heavensturn: ('f46636c2d20c', '20261231T150000Z', '20270118T145900Z'),
             self.fantasian: ('9bda3503bda8', '20261204T080000Z', '20270404T070000Z'),
         }
         for e in events:
@@ -206,6 +220,54 @@ class OfficialScheduleTests(unittest.TestCase):
                 event = self.starlight_event(href, response)
                 self.assertIn(b'DTSTART:20261217T000000Z', event)
                 self.assertIn(b'DTEND:20261231T000000Z', event)
+
+    @staticmethod
+    def heavensturn_topic_html(href):
+        return ('<div class="news__detail__wrapper">'
+                f'<p><a href="{href}">Read on</a><span> for details.</span></p></div>')
+
+    def heavensturn_event(self, href, page_response):
+        item = dict(title=self.heavensturn_title, url=self.heavensturn, time='2026-12-25T08:00:00Z')
+
+        def get(url, **kwargs):
+            if '/news/topics' in url:
+                return Response(data=[item])
+            if '/news/maintenance' in url:
+                return Response(data=[])
+            if url == self.heavensturn:
+                return Response(text=self.heavensturn_topic_html(href))
+            if url in (self.heavensturn_short, self.heavensturn_page):
+                self.assertEqual(kwargs, {'allow_redirects': False})
+                return page_response
+            raise AssertionError(f'unexpected fetch: {url}')
+
+        with patch.object(g, 'get', side_effect=get):
+            event, = g.get_ffxiv_events()
+        self.assertEqual(str(event['uid']), 'f46636c2d20c@mmo-calendar')
+        return event.to_ical()
+
+    def test_heavensturn_direct_page_uses_explicit_timezone(self):
+        event = self.heavensturn_event(self.heavensturn_page, Response(text=self.fixture('heavensturn')))
+        self.assertIn(b'DTSTART:20261231T150000Z', event)
+        self.assertIn(b'DTEND:20270118T145900Z', event)
+
+    def test_heavensturn_bad_sources_keep_the_original_fallback(self):
+        html = self.fixture('heavensturn')
+        cases = {
+            'invalid time zone': (self.heavensturn_page, Response(text=html.replace('(PST)', '(EST)'))),
+            'conflicting periods': (self.heavensturn_page, Response(text=html + html.replace('6:59', '7:59'))),
+            'wrong seasonal redirect': (self.heavensturn_short, Response(
+                status_code=302, headers={'Location': self.starlight_page})),
+            'offsite redirect': (self.heavensturn_short, Response(
+                status_code=302, headers={'Location': self.heavensturn_page.replace('.com/', '.example/')})),
+            'second redirect': (self.heavensturn_page, Response(
+                status_code=302, headers={'Location': self.heavensturn_page + '/other'}, text=html)),
+        }
+        for label, (href, response) in cases.items():
+            with self.subTest(label=label):
+                event = self.heavensturn_event(href, response)
+                self.assertIn(b'DTSTART:20261231T000000Z', event)
+                self.assertIn(b'DTEND:20270114T000000Z', event)
 
     def test_foreign_redirect_rejected(self):
         redirect = Response()

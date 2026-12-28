@@ -258,6 +258,7 @@ def explicit_utc_range(first_date, first_clock, first_zone, last_date, last_cloc
 _LODESTONE_ORIGIN = "https://na.finalfantasyxiv.com"
 _RE_MOOGLE_PAGE = re.compile(r"/lodestone/special/mogmog-collection/\d{6}/[\w-]+/?")
 _RE_STARLIGHT_PAGE = re.compile(r"/lodestone/special/\d{4}/Starlight_Celebration/[\w-]+/?")
+_RE_HEAVENSTURN_PAGE = re.compile(r"/lodestone/special/\d{4}/Heavensturn/[\w-]+/?")
 _ZONE = r"\((PST|PDT|UTC|GMT)\)"
 _SPECIAL_DATE = (
     r"(?:(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+)?"
@@ -301,15 +302,15 @@ def extract_moogle_schedule(soup):
     return extract_timed_special_schedule(soup, ".content__span__period.na")
 
 
-def fetch_starlight_schedule(soup):
+def fetch_seasonal_schedule(soup, path_pattern, details_label):
     urls = set()
     for link in soup.select(".news__detail__wrapper a[href]"):
         href = link["href"]
         label = link.get_text(" ", strip=True).casefold().rstrip(".")
-        if label == "read on for details" or _RE_STARLIGHT_PAGE.fullmatch(
+        if label == details_label or path_pattern.fullmatch(
             href.removeprefix(_LODESTONE_ORIGIN)
         ):
-            url = official_special_page_url(href, _RE_STARLIGHT_PAGE)
+            url = official_special_page_url(href, path_pattern)
             if url:
                 urls.add(url)
     if len(urls) != 1:
@@ -367,7 +368,14 @@ def get_ffxiv_events():
                 store_start, store_end, store_note = extract_store_availability(soup)
                 if "starlight celebration" in title.lower():
                     # The legacy parser assumes UTC even when the page says PST.
-                    official_start, official_end = fetch_starlight_schedule(soup)
+                    official_start, official_end = fetch_seasonal_schedule(
+                        soup, _RE_STARLIGHT_PAGE, "read on for details",
+                    )
+                elif "heavensturn" in title.lower():
+                    # The topic links to the seasonal schedule via "Read on".
+                    official_start, official_end = fetch_seasonal_schedule(
+                        soup, _RE_HEAVENSTURN_PAGE, "read on",
+                    )
                 else:
                     for a in soup.find_all("a", href=True):
                         href = a["href"]
